@@ -6506,6 +6506,69 @@ fn set_history_shortcuts(app: &tauri::AppHandle, enable: bool) {
     }
 }
 
+/// The filter editor pop-out's editing keys (ADR-0024): focused, a number field
+/// has the caret, and whether the shortcuts are registered now.
+static FILTER_KEYS: std::sync::Mutex<(bool, bool, bool)> =
+    std::sync::Mutex::new((false, false, false));
+
+/// The EQ page's editing keys for the filter editor pop-out, as focus-scoped OS
+/// shortcuts (Q-20 law), forwarded to main, which owns the selection. Off while
+/// one of its number fields has the caret, so typing keeps arrows and Delete.
+fn filter_keys(app: &tauri::AppHandle, focused: Option<bool>, typing: Option<bool>) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let mut st = FILTER_KEYS.lock().unwrap();
+    st.0 = focused.unwrap_or(st.0);
+    st.1 = typing.unwrap_or(st.1);
+    let want = st.0 && !st.1;
+    if want == st.2 {
+        return;
+    }
+    st.2 = want;
+    let gs = app.global_shortcut();
+    let mut combos: Vec<(String, &'static str)> = vec![
+        ("tab".into(), "Tab"),
+        ("shift+tab".into(), "Tab"),
+        ("delete".into(), "Delete"),
+    ];
+    for (key, name) in [
+        ("up", "ArrowUp"),
+        ("down", "ArrowDown"),
+        ("left", "ArrowLeft"),
+        ("right", "ArrowRight"),
+    ] {
+        for mods in ["", "shift+", "ctrl+", "alt+", "alt+shift+", "alt+ctrl+"] {
+            combos.push((format!("{mods}{key}"), name));
+        }
+    }
+    for (combo, name) in combos {
+        if want {
+            let (shift, ctrl, alt) = (
+                combo.contains("shift+"),
+                combo.contains("ctrl+"),
+                combo.contains("alt+"),
+            );
+            let _ = gs.on_shortcut(combo.as_str(), move |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    use tauri::Emitter;
+                    let _ = app.emit_to(
+                        "main",
+                        "eq-key",
+                        serde_json::json!({ "key": name, "shift": shift, "ctrl": ctrl, "alt": alt }),
+                    );
+                }
+            });
+        } else {
+            let _ = gs.unregister(combo.as_str());
+        }
+    }
+}
+
+/// The filter editor pop-out's number field took or lost the caret.
+#[tauri::command]
+fn filter_typing(app: tauri::AppHandle, typing: bool) {
+    filter_keys(&app, None, Some(typing));
+}
+
 /// Transport keys for the scope pop-outs (Q-20 law: satellites get no DOM
 /// keys, so these are focus-scoped OS shortcuts). Space toggles directly in
 /// Rust; C goes to the focused scope window (it owns the hover position);
@@ -7050,11 +7113,17 @@ pub fn run() {
                 // while it is focused — they never leak into other apps.
                 tauri::WindowEvent::Focused(focused) if has_undo_keys(window.label()) => {
                     undo_keys_focus(window.app_handle(), window.label(), *focused);
+                    if window.label() == "filter" {
+                        filter_keys(window.app_handle(), Some(*focused), None);
+                    }
                 }
                 tauri::WindowEvent::Destroyed
                     if has_undo_keys(window.label()) && window.label() != "history" =>
                 {
                     undo_keys_focus(window.app_handle(), window.label(), false);
+                    if window.label() == "filter" {
+                        filter_keys(window.app_handle(), Some(false), Some(false));
+                    }
                 }
                 tauri::WindowEvent::Focused(focused) if window.label().starts_with("scope-") => {
                     set_scope_shortcuts(window.app_handle(), window.label(), *focused);
@@ -7119,6 +7188,7 @@ pub fn run() {
             headphones::targets_user,
             headphones::eq_overlay,
             headphones::target_fit,
+            filter_typing,
             osd_text,
             apo_open_device_selector,
             updates::update_check,

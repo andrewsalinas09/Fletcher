@@ -2,6 +2,12 @@
 
 Append-only session journal. Newest entry first.
 
+## 2026-11-09 — Keyboard editing on the EQ page (ADR-0024)
+
+- **Did:** a user asked for arrow keys for precision. Walked the owner through what's worth controlling (Fc in octaves, Q by a factor, gain in dB; steps from the smallest audible change down to the shown precision) and how it fits; the owner chose arrows for Fc/gain, Alt+↑↓ for Q, Shift coarse, Ctrl fine, Tab / Shift+Tab, Delete, bursts as one undo step. Built in main (`eqKey`, through the window key trampoline) and in the filter editor pop-out (focus-scoped OS shortcuts `filter_keys`, off while a number field has the caret, forwarded as `eq-key`). The wheel's settle timer became `settleGesture`, flushed by undo/redo. Also: a Clip Studio "Repeat" setting was started and reverted the same session; the I/O loop already does it.
+- **Learned:** an undo landing inside a burst's settle window used to leave the burst unrecorded; flushing on undo fixes it for the wheel too.
+- **Next:** the owner tries the keys in the main window AND the pop-out filter editor (TB-69); ship as 0.8.2.
+
 ## 2026-11-06 — Start with Windows starts in the tray
 
 - **Did:** a user asked for Start with Windows to start minimized; it never did (the autostart plugin registered no arguments, the window was visible at creation). Now the window is created hidden, shown in `setup` unless launched with `--minimized`, which autostart registers; existing entries are re-registered at launch so they gain it (TB-68). The setting's hint says "starts in the tray".

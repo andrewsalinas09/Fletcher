@@ -2,6 +2,10 @@
 
 Each version's section becomes its GitHub release notes and the "what's new" text in Settings › UPDATES. Write for listeners, not developers.
 
+## 0.8.2
+
+- **Edit filters from the keyboard.** Select a filter, then ←/→ move its frequency, ↑/↓ its gain, and Alt+↑/↓ its Q. Each press is about the smallest change you can hear; hold Shift for big steps, Ctrl for the finest. Tab and Shift+Tab step through your filters, Delete removes the selected ones, and a run of presses is one undo step. Works in the popped-out filter editor too.
+
 ## 0.8.1
 
 - **Start with Windows now starts Fletcher in the tray**, without opening its window. The A/B hotkey and preset hotkeys work from the start; open the window from the tray icon.

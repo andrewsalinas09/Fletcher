@@ -3322,6 +3322,19 @@ const TYPE_INFO: Record<string, { name: string; desc: string }> = {
 /** The filter types whose Gain is used; the rest ignore it. */
 const GAIN_KINDS = new Set(["PK", "LSC", "LS", "HSC", "HS"]);
 
+/** Keyboard nudges (ADR-0024), as [plain, Shift = coarse, Ctrl = fine]. Plain
+ *  is about the smallest audible change; fine is the shown precision. Gain in
+ *  dB; Fc in octaves (hearing is logarithmic: Hz steps mean nothing across
+ *  20 Hz–20 kHz); Q as a factor, since Q is proportional too. */
+const NUDGE = {
+  gain: [0.5, 2, 0.1],
+  oct: [1 / 12, 1 / 3, 1 / 48],
+  q: [1.12, 1.5, 1.02],
+} as const;
+/** The keys the EQ page takes for editing: arrows, Tab, Delete. */
+const EQ_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Delete", "Backspace"]);
+type EqKey = { key: string; shift: boolean; ctrl: boolean; alt: boolean; repeat?: boolean };
+
 /** One global hotkey action (GitHub issue #5). `combo` uses KeyboardEvent.code
  *  names ("ctrl+shift+KeyA") and is kept while the hotkey is switched off. */
 type HotkeyInfo = {
@@ -4158,8 +4171,15 @@ function PopoutFilter() {
   if (!sync) return <div className="fe-window-empty dim">waiting for the main window…</div>;
   if (sync.index == null || !sync.filter)
     return <div className="fe-window-empty dim">Select one of your filters in the main window.</div>;
+  // Its arrows, Tab and Delete are OS shortcuts while this window has focus
+  // (Q-20: no DOM keys here); a number field with the caret keeps them.
+  const typing = (e: React.FocusEvent) => {
+    const el = e.target as HTMLInputElement;
+    const text = el.tagName === "INPUT" && el.type !== "range";
+    invoke("filter_typing", { typing: text && e.type === "focus" }).catch(() => {});
+  };
   return (
-    <div className="fe-window">
+    <div className="fe-window" onFocus={typing} onBlur={typing}>
       <FilterEditor
         mode="window"
         filter={{ ...sync.filter, ...local }}
@@ -6424,12 +6444,23 @@ function MainApp() {
     setHistVersion((v) => v + 1);
   };
 
-  const settleWheelGesture = () => {
+  /** A burst (wheel notches, held arrow keys) becomes one history node once it
+   *  pauses for a second; an undo or redo before then records it first. */
+  const wheelLabel = useRef("");
+  const settleGesture = (label: string) => {
     if (wheelCommit.current != null) window.clearTimeout(wheelCommit.current);
+    wheelLabel.current = label;
     wheelCommit.current = window.setTimeout(() => {
       wheelCommit.current = null;
-      commitGesture("Q scroll");
+      commitGesture(label);
     }, 1000);
+  };
+  const settleWheelGesture = () => settleGesture("Q scroll");
+  const flushGesture = () => {
+    if (wheelCommit.current == null) return;
+    window.clearTimeout(wheelCommit.current);
+    wheelCommit.current = null;
+    commitGesture(wheelLabel.current);
   };
 
   const applySnap = (snap: ChainSnap) => {
@@ -6516,11 +6547,13 @@ function MainApp() {
   };
 
   const undo = () => {
+    flushGesture();
     const idx = railIndex();
     if (idx > 0) moveTo(rail.current[idx - 1]);
   };
 
   const redo = () => {
+    flushGesture();
     const idx = railIndex();
     if (idx >= 0 && idx < rail.current.length - 1) moveTo(rail.current[idx + 1]);
   };
@@ -7060,12 +7093,14 @@ function MainApp() {
     diffHello: () => void;
     feHello: () => void;
     feCmd: (c: FeCmd) => void;
+    eqKey: (k: EqKey) => void;
   }>({
     hello: () => {},
     cmd: () => {},
     diffHello: () => {},
     feHello: () => {},
     feCmd: () => {},
+    eqKey: () => {},
   });
   busRef.current = {
     hello: () => {
@@ -7090,6 +7125,10 @@ function MainApp() {
     diffHello: () => emitDiffSync(),
     feHello: () => emitFeSync(),
     feCmd: (c) => onFeCmd(c),
+    // The filter editor pop-out's editing keys (focus-scoped OS shortcuts).
+    eqKey: (k) => {
+      eqKey(k, feIndex);
+    },
   };
   useEffect(() => {
     const u1 = listen("hist-hello", () => busRef.current.hello());
@@ -7097,8 +7136,9 @@ function MainApp() {
     const u3 = listen("diff-hello", () => busRef.current.diffHello());
     const u4 = listen("fe-hello", () => busRef.current.feHello());
     const u5 = listen<FeCmd>("fe-cmd", (e) => busRef.current.feCmd(e.payload));
+    const u6 = listen<EqKey>("eq-key", (e) => busRef.current.eqKey(e.payload));
     return () => {
-      for (const u of [u1, u2, u3, u4, u5]) u.then((f) => f());
+      for (const u of [u1, u2, u3, u4, u5, u6]) u.then((f) => f());
     };
   }, []);
 
@@ -7259,6 +7299,18 @@ function MainApp() {
       el?.tagName === "SELECT" ||
       (el?.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes((el as HTMLInputElement).type));
     if (typing) return;
+    // EQ editing keys, unless a control has focus (a slider keeps its own
+    // arrows, Tab still walks buttons) or a menu or dialog is open on top.
+    if (
+      viewModeRef.current === "eq" &&
+      EQ_KEYS.has(e.key) &&
+      !el?.closest?.("input, select, textarea, button, a") &&
+      !document.querySelector(".palette, .preset-menu, .hist-backdrop") &&
+      eqKey({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, repeat: e.repeat })
+    ) {
+      e.preventDefault();
+      return;
+    }
     const k = e.key.toLowerCase();
     if (e.ctrlKey && !e.shiftKey && k === "z") {
       e.preventDefault();
@@ -7958,6 +8010,64 @@ function MainApp() {
     selectOnly(null);
     pushChain(filters, true);
     window.setTimeout(() => commitGesture(n > 1 ? `delete x${n}` : "delete"), 0);
+  };
+
+  /** The EQ page's editing keys (ADR-0024), from this window or the filter
+   *  editor pop-out (`fallback`: the filter it shows). ←→ Fc, ↑↓ gain, Alt+↑↓
+   *  Q, on the whole selection like a drag; Tab / Shift+Tab walk your filters
+   *  by frequency; Delete removes the selection. False = not ours, let it be. */
+  const eqKey = (k: EqKey, fallback: number | null = null): boolean => {
+    const cur = stateRef.current;
+    if (!cur) return false;
+    const own = (j: number) => cur.filters[j]?.sourceFile === OWN_FILE;
+    if (k.key === "Tab") {
+      const order = cur.filters
+        .map((f, j) => ({ fc: f.fcHz, j }))
+        .filter(({ j }) => own(j))
+        .sort((a, b) => a.fc - b.fc)
+        .map(({ j }) => j);
+      if (!order.length) return false;
+      const at = order.indexOf(anchorSelRef.current ?? -1);
+      const next = at < 0 ? (k.shift ? order.length - 1 : 0) : (at + (k.shift ? -1 : 1) + order.length) % order.length;
+      selectOnly(order[next]);
+      return true;
+    }
+    let sel = [...multiSelRef.current].filter(own);
+    if (!sel.length && fallback != null && own(fallback)) sel = [fallback];
+    if (!sel.length) return false;
+    if (k.key === "Delete" || k.key === "Backspace") {
+      if (editBlocked()) return true;
+      deleteSelected(sel[0]);
+      setFeIndex(null);
+      return true;
+    }
+    const dir = k.key === "ArrowUp" || k.key === "ArrowRight" ? 1 : k.key === "ArrowDown" || k.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return false;
+    if (editBlocked()) return true;
+    const size = k.shift ? 1 : k.ctrl ? 2 : 0;
+    const what = k.key === "ArrowLeft" || k.key === "ArrowRight" ? "Fc" : k.alt ? "Q" : "gain";
+    // A step that rounds back to where it was still moves by the last digit.
+    const step = (v: number, next: number, digits: number) => {
+      const r = +next.toFixed(digits);
+      return r !== v ? r : +(v + dir * 10 ** -digits).toFixed(digits);
+    };
+    const patches = new Map<number, Partial<EqFilter>>();
+    for (const j of sel) {
+      const f = cur.filters[j];
+      if (what === "Fc") {
+        const nf = Math.max(10, Math.min(24000, f.fcHz * 2 ** (dir * NUDGE.oct[size])));
+        patches.set(j, { fcHz: Math.max(10, Math.min(24000, step(f.fcHz, nf, nf < 100 ? 1 : 0))) });
+      } else if (what === "Q") {
+        const nq = f.q * NUDGE.q[size] ** dir;
+        patches.set(j, { q: Math.max(0.05, Math.min(50, step(f.q, nq, 2))) });
+      } else if (GAIN_KINDS.has(f.kind)) {
+        patches.set(j, { gainDb: Math.max(-30, Math.min(30, step(f.gainDb, f.gainDb + dir * NUDGE.gain[size], 1))) });
+      }
+    }
+    if (!patches.size) return true;
+    mutateMany(patches, !k.repeat);
+    settleGesture(`nudge ${what}`);
+    return true;
   };
 
   return (
