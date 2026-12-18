@@ -3112,6 +3112,161 @@ fn signal_preview(app: tauri::AppHandle, spec: Option<SigSpec>) -> Result<u64, S
     Ok(my_gen)
 }
 
+/// The EQ page's listening tone (ADR-0025). The UI sends its whole wish on
+/// every change (idempotent); the stream opens on the first wish that sounds,
+/// on the shared path so APO applies your EQ, and closes itself after a few
+/// silent seconds. It holds the one aux slot, so the interlocks that stop the
+/// generator preview (a track starting, a blind test, the profile) stop it too.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeWish {
+    held: bool,
+    hz: f64,
+    /// [low, high] Hz to sweep while not held.
+    sweep: Option<[f64; 2]>,
+    noise: bool,
+    loudness: bool,
+    level_db: f64,
+    /// Octaves per second.
+    rate: f64,
+}
+
+struct ProbeRun {
+    ctl: std::sync::Arc<fletcher_core::probe::ProbeControl>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    alive: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+static PROBE: std::sync::Mutex<Option<ProbeRun>> = std::sync::Mutex::new(None);
+
+fn probe_apply(ctl: &fletcher_core::probe::ProbeControl, w: &ProbeWish) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let finite = |v: f64, d: f64| if v.is_finite() { v } else { d };
+    ctl.hz.set(finite(w.hz, 1000.0));
+    if let Some([lo, hi]) = w.sweep {
+        ctl.sweep_lo.set(finite(lo, 20.0));
+        ctl.sweep_hi.set(finite(hi, 20000.0));
+    }
+    ctl.sweep_rate.set(finite(w.rate, 1.0));
+    ctl.noise.store(w.noise, Relaxed);
+    ctl.loudness.store(w.loudness, Relaxed);
+    ctl.level_db.set(finite(w.level_db, -34.0));
+    // Last, so the audio thread sees the settings with the gate.
+    ctl.sweeping.store(w.sweep.is_some(), Relaxed);
+    ctl.held.store(w.held, Relaxed);
+}
+
+/// What the dot on the curve follows: "probe-pos" while the tone sounds.
+#[derive(Serialize, Clone, PartialEq)]
+struct ProbePos {
+    hz: f64,
+    on: bool,
+    capped: bool,
+}
+
+#[tauri::command]
+fn eq_probe(app: tauri::AppHandle, wish: ProbeWish) -> Result<(), String> {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use std::sync::Arc;
+    let mut guard = PROBE.lock().unwrap();
+    if let Some(run) = guard
+        .as_ref()
+        .filter(|r| r.alive.load(Relaxed) && !r.stop.load(Relaxed))
+    {
+        probe_apply(&run.ctl, &wish);
+        return Ok(());
+    }
+    if !(wish.held || wish.sweep.is_some()) {
+        *guard = None;
+        return Ok(());
+    }
+    if TRIAL.lock().unwrap().is_some() {
+        return Err("a blind test is running — finish or cancel it first".into());
+    }
+    if profile_running() {
+        return Err("a hearing-profile session is running — finish or cancel it first".into());
+    }
+    {
+        // A Clip Studio track: bypass holds the output exclusively, so the
+        // tone can't open; through the EQ it pauses, like any other playback.
+        let track = TRACK.lock().unwrap();
+        if let Some(s) = track.as_ref() {
+            if s.mode == fletcher_core::playback::OutputMode::Exclusive {
+                return Err("Clip Studio is playing in bypass, which holds the output — stop it to listen here".into());
+            }
+            s.shared.paused.store(true, Relaxed);
+        }
+    }
+    stop_cal_noise();
+    let ctl = Arc::new(fletcher_core::probe::ProbeControl::default());
+    probe_apply(&ctl, &wish);
+    let stop = Arc::new(AtomicBool::new(false));
+    let alive = Arc::new(AtomicBool::new(true));
+    *CAL_NOISE.lock().unwrap() = Some(stop.clone());
+    *guard = Some(ProbeRun {
+        ctl: ctl.clone(),
+        stop: stop.clone(),
+        alive: alive.clone(),
+    });
+    drop(guard);
+
+    // The dot: ~30 updates a second while it sounds, and one when it stops.
+    {
+        let (ctl, alive, app) = (ctl.clone(), alive.clone(), app.clone());
+        std::thread::spawn(move || {
+            use tauri::Emitter;
+            let mut last: Option<ProbePos> = None;
+            loop {
+                let live = alive.load(Relaxed);
+                let pos = ProbePos {
+                    hz: ctl.now_hz.get(),
+                    on: live && ctl.sounding.load(Relaxed),
+                    capped: ctl.capped.load(Relaxed),
+                };
+                if last.as_ref() != Some(&pos) && (pos.on || last.as_ref().is_some_and(|l| l.on)) {
+                    let _ = app.emit("probe-pos", pos.clone());
+                }
+                last = Some(pos);
+                if !live {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(33));
+            }
+        });
+    }
+    std::thread::spawn(move || {
+        use fletcher_core::playback;
+        let mut src = fletcher_core::probe::ProbeSource::new(ctl.clone());
+        // The source gates itself in over 20 ms (TB-20 holds: no hard edge).
+        let res = playback::play_ramped(
+            playback::OutputMode::Shared,
+            &mut src,
+            1.0,
+            fletcher_core::probe::GATE_S,
+            &stop,
+            |_| {},
+        );
+        alive.store(false, Relaxed);
+        {
+            let mut slot = CAL_NOISE.lock().unwrap();
+            if slot.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, &stop)) {
+                *slot = None;
+            }
+        }
+        {
+            let mut probe = PROBE.lock().unwrap();
+            if probe.as_ref().is_some_and(|r| Arc::ptr_eq(&r.ctl, &ctl)) {
+                *probe = None;
+            }
+        }
+        if let Err(e) = res {
+            use tauri::Emitter;
+            let _ = app.emit("probe-error", format!("couldn't play the tone: {e}"));
+        }
+    });
+    Ok(())
+}
+
 /// Import from a URL via yt-dlp (M7): audio extracted to m4a in the managed
 /// media dir, metadata from the info JSON, provenance kept in `source_url`.
 /// Progress goes out as "ytdlp-progress" events (percent).
@@ -7252,6 +7407,7 @@ pub fn run() {
             signal_update,
             open_data_dir,
             signal_preview,
+            eq_probe,
             signal_validate,
             track_import_url,
             track_stop,

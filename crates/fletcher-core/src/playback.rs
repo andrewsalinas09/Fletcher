@@ -245,6 +245,20 @@ pub fn play(
     source: &mut dyn Source,
     target_gain: f64,
     stop: &AtomicBool,
+    on_start: impl FnMut(&StreamInfo),
+) -> Result<(), PlaybackError> {
+    play_ramped(mode, source, target_gain, 0.3, stop, on_start)
+}
+
+/// `play` with its own opening ramp (seconds). Only for a source that opens
+/// softly itself (the EQ page's tone gates in over 20 ms, ADR-0025): the 300 ms
+/// default would swallow a short press.
+pub fn play_ramped(
+    mode: OutputMode,
+    source: &mut dyn Source,
+    target_gain: f64,
+    ramp_s: f64,
+    stop: &AtomicBool,
     mut on_start: impl FnMut(&StreamInfo),
 ) -> Result<(), PlaybackError> {
     // Per-thread COM init; "already initialized" is fine.
@@ -317,7 +331,7 @@ pub fn play(
 
     // TB-20: open silent, raised-cosine ramp to target over ~300 ms. A stop
     // request fades out over ~150 ms the same way — the engine never cuts.
-    let ramp_frames = (0.3 * rate as f64) as u64;
+    let ramp_frames = ((ramp_s.max(0.005) * rate as f64) as u64).max(1);
     let fade_frames = (0.15 * rate as f64) as u64;
     let mut frames_out: u64 = 0;
     let mut fbuf: Vec<f64> = Vec::new();

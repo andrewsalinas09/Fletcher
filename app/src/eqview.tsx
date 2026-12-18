@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useSatellite } from "./satellite";
 import { TargetPicker, type GhostPrefs, type TargetLibrary } from "./targets";
+import { LISTEN_LEVELS, LISTEN_RATES, type ListenPrefs } from "./probe";
 
 export type EarView = "left" | "right" | "both" | "split";
 export type Ordering = "freq" | "importance" | "file";
@@ -27,6 +28,8 @@ export type EqViewState = {
   targetError: string | null;
   hasBounds: boolean;
   deviceName: string | null;
+  /** The listening tone (ADR-0025). */
+  listen: ListenPrefs;
 };
 
 export type EqViewCmd =
@@ -35,7 +38,8 @@ export type EqViewCmd =
   | { type: "otherEar"; on: boolean }
   | { type: "ghosts"; prefs: GhostPrefs }
   | { type: "join"; keep: "left" | "right" }
-  | { type: "openDevice" };
+  | { type: "openDevice" }
+  | { type: "listen"; prefs: ListenPrefs };
 
 const ORDERINGS: [Ordering, string][] = [
   ["freq", "Frequency"],
@@ -56,6 +60,13 @@ const SMOOTHINGS: [string, string][] = [
   ["1/3", "1/3"],
   ["erb", "ERB"],
 ];
+
+const SOUNDS: ["sine" | "noise", string][] = [
+  ["sine", "Sine"],
+  ["noise", "Noise"],
+];
+const LEVELS: [string, string][] = LISTEN_LEVELS.map((l) => [String(l), `${l} dB`]);
+const RATES: [string, string][] = LISTEN_RATES.map((r) => [String(r), `${r === 0.5 ? "½" : r} oct/s`]);
 
 /** A ghost's swatch: the same line the graph draws for it. */
 const Swatch = ({ cls }: { cls: string }) => (
@@ -103,6 +114,8 @@ export function EqViewPanel({
   const [picking, setPicking] = useState(false);
   const g = st.ghosts;
   const set = (patch: Partial<GhostPrefs>) => send({ type: "ghosts", prefs: { ...g, ...patch } });
+  const li = st.listen;
+  const setLi = (patch: Partial<ListenPrefs>) => send({ type: "listen", prefs: { ...li, ...patch } });
   const hp = st.headphone;
   const layer = (swatch: string, name: string, detail: React.ReactNode, on: boolean, enabled: boolean, toggle: () => void, sub = false) => (
     <div className={`ev-layer ${on && enabled ? "" : "off"} ${sub ? "sub" : ""}`}>
@@ -210,6 +223,32 @@ export function EqViewPanel({
           <span className="room-key">Smoothing</span>
           <Seg opts={SMOOTHINGS} value={g.smoothing} onPick={(v) => set({ smoothing: v })} />
         </div>
+      </div>
+
+      <div className="ev-sect">
+        <span className="mono lab-label">LISTEN</span>
+        <div className="ev-row">
+          <span className="room-key">Sound</span>
+          <Seg opts={SOUNDS} value={li.sound} onPick={(v) => setLi({ sound: v })} />
+        </div>
+        <div className="ev-row">
+          <span className="room-key" title="Levels the tone along the ISO 226 equal-loudness contour (70 phon), so a flat system would sound even across a sweep. An average listener in a free field: a guide for spotting bumps, not a measurement of your ears.">
+            Equal loudness
+          </span>
+          <Switch on={li.loudness} onToggle={() => setLi({ loudness: !li.loudness })} />
+        </div>
+        <div className="ev-row">
+          <span className="room-key">Level</span>
+          <Seg opts={LEVELS} value={String(li.level)} onPick={(v) => setLi({ level: +v })} />
+        </div>
+        <div className="ev-row">
+          <span className="room-key">Sweep</span>
+          <Seg opts={RATES} value={String(li.rate)} onPick={(v) => setLi({ rate: +v })} />
+        </div>
+        <span className="dim-sm">
+          Hold C over the graph to hear that frequency through your EQ; click while holding it to add a filter
+          there. I and O mark a sweep, Space plays it, Esc clears it. Level is at 1 kHz, through your volume.
+        </span>
       </div>
     </div>
   );

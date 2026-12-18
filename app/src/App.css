@@ -4071,3 +4071,104 @@ button.ghost {
 .te-window .target-editor {
   min-width: 0;
 }
+
+/* The listening tone on the EQ page (ADR-0025, probe.tsx). Neutral ink, never
+   the boost/cut colors: it's a cursor, not a change to the sound. */
+.probe-layer {
+  pointer-events: none;
+}
+
+.probe-band {
+  fill: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.probe-sweep.playing .probe-band {
+  fill: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.probe-edge {
+  stroke: var(--ink-2);
+  stroke-width: 1.2;
+}
+
+.probe-grip {
+  fill: var(--ink-2);
+}
+
+.probe-io {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  fill: var(--ink-2);
+}
+
+.probe-io.dim {
+  fill: var(--dim);
+}
+
+.probe-wave {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  opacity: 0.5;
+}
+
+.probe-dot {
+  fill: var(--ink);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+
+.probe-halo {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: probe-pulse 1.1s ease-out infinite;
+}
+
+@keyframes probe-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+.probe-tag rect {
+  fill: var(--ink);
+}
+
+.probe-tag text {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11.5px;
+  fill: var(--paper);
+}
+
+.probe-hint {
+  position: absolute;
+  pointer-events: none;
+  font-size: 10.5px;
+  color: var(--dim);
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.probe-hint.on {
+  opacity: 1;
+  transition-delay: 0.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .probe-halo {
+    animation: none;
+    opacity: 0;
+  }
+}

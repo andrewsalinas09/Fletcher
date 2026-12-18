@@ -2,6 +2,12 @@
 
 Append-only session journal. Newest entry first.
 
+## 2026-12-18 — Hear a frequency on the EQ page (ADR-0025, issue #16)
+
+- **Did:** the owner's issue #16: Clip Studio's held C as a tone on the EQ graph. Walked through uses (finding resonances, checking a filter, fixing what you found) and options; the owner chose equal loudness, I / O sweeps with Esc clearing them, sine/noise as an EQ view setting, and a mouse-over hint. Built `fletcher-core::iso226` (ISO 226:2003 contours, research note) and `probe` (gated, gliding sine or third-octave pink noise, sweep, cap; 8 tests), `play_ramped` so the tone isn't swallowed by the 300 ms opening ramp, the `eq_probe` command on the aux slot (shared path: APO applies your EQ), and `probe.tsx` (store, overlay with the wave line / riding dot / readout with note name, sweep marks, hint) wired into the EQ graph, keys and the EQ view's new LISTEN section.
+- **Learned:** filtered pink noise sits 17.4 dB under a sine of the same amplitude at every frequency (constant-Q band on pink: equal power per band), so one constant matches them; its peaks need a cap a third of the sine's.
+- **Next:** the owner tries it in the dev app (TB-70), including the LISTEN settings from the popped-out EQ view; then a release.
+
 ## 2026-11-09 — Keyboard editing on the EQ page (ADR-0024)
 
 - **Did:** a user asked for arrow keys for precision. Walked the owner through what's worth controlling (Fc in octaves, Q by a factor, gain in dB; steps from the smallest audible change down to the shown precision) and how it fits; the owner chose arrows for Fc/gain, Alt+↑↓ for Q, Shift coarse, Ctrl fine, Tab / Shift+Tab, Delete, bursts as one undo step. Built in main (`eqKey`, through the window key trampoline) and in the filter editor pop-out (focus-scoped OS shortcuts `filter_keys`, off while a number field has the caret, forwarded as `eq-key`). The wheel's settle timer became `settleGesture`, flushed by undo/redo. Also: a Clip Studio "Repeat" setting was started and reverted the same session; the I/O loop already does it.

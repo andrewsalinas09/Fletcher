@@ -2,6 +2,10 @@
 
 Each version's section becomes its GitHub release notes and the "what's new" text in Settings › UPDATES. Write for listeners, not developers.
 
+## 0.8.3
+
+- **Hear any frequency on the EQ page.** Hold C with the cursor on the graph and you hear that frequency through your EQ; move the mouse to sweep it by ear, and click while holding C to drop a filter right there. I and O mark a range, Space sweeps back and forth across it, Esc clears it (the same keys as Clip Studio). Choose a sine or a band of noise, the level and the sweep speed in the EQ view's ⚙ › LISTEN. The tone is leveled along the equal-loudness curve, so a bump you hear is your headphones and your EQ, not your ears' natural tilt.
+
 ## 0.8.2
 
 - **Edit filters from the keyboard.** Select a filter, then ←/→ move its frequency, ↑/↓ its gain, and Alt+↑/↓ its Q. Each press is about the smallest change you can hear; hold Shift for big steps, Ctrl for the finest. Tab and Shift+Tab step through your filters, Delete removes the selected ones, and a run of presses is one undo step. Works in the popped-out filter editor too.

@@ -7,6 +7,16 @@ import { setThemeChoice, themeChoice, tok, tokA, useThemeTick, type ThemeChoice 
 import { SliderField } from "./controls";
 import { EV_CHANNEL, EqViewPanel, PopoutEqView, type EqViewCmd, type EqViewState } from "./eqview";
 import { PresetPalette, type AutoeqEntry } from "./presetmenu";
+import {
+  createProbeStore,
+  loadListen,
+  ProbeHint,
+  ProbeLayer,
+  saveListen,
+  type ListenPrefs,
+  type ProbeStore,
+  type ProbeView,
+} from "./probe";
 import { openSatellite, useSatelliteHost } from "./satellite";
 import {
   anyGhost,
@@ -7312,6 +7322,10 @@ function MainApp() {
       return;
     }
     const k = e.key.toLowerCase();
+    if (viewModeRef.current === "eq" && probeKey(e, k)) {
+      e.preventDefault();
+      return;
+    }
     if (e.ctrlKey && !e.shiftKey && k === "z") {
       e.preventDefault();
       undo();
@@ -7348,7 +7362,10 @@ function MainApp() {
   };
   const keyUpRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyUpRef.current = (e: KeyboardEvent) => {
-    if (e.key.toLowerCase() === "c") scrubEnd();
+    if (e.key.toLowerCase() === "c") {
+      scrubEnd();
+      probeFns.current.stop(false);
+    }
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => keyRef.current(e);
@@ -7370,16 +7387,17 @@ function MainApp() {
   };
 
 
-  const addFilter = () => {
+  /** A new peak at 1 kHz, or at `atHz` (narrow: found by ear, ADR-0025). */
+  const addFilter = (atHz: number | null = null) => {
     if (editBlocked()) return;
     const cur = stateRef.current;
     if (!cur) return;
     const fresh: EqFilter = {
       enabled: true,
       kind: "PK",
-      fcHz: 1000,
+      fcHz: atHz == null ? 1000 : +atHz.toFixed(atHz < 100 ? 1 : 0),
       gainDb: 0,
-      q: 1,
+      q: atHz == null ? 1 : 4,
       responseDb: cur.freqs.map(() => 0),
       sourceFile: OWN_FILE,
     };
@@ -7709,6 +7727,13 @@ function MainApp() {
       />
     ) : null;
   };
+  // The listening tone's state (ADR-0025; its handlers sit below, by the keys).
+  const probeRef = useRef<ProbeStore | null>(null);
+  if (!probeRef.current) probeRef.current = createProbeStore();
+  const probeStore = probeRef.current;
+  const [listenPrefs, setListenPrefs] = useState<ListenPrefs>(loadListen);
+  const listenRef = useRef(listenPrefs);
+  listenRef.current = listenPrefs;
   // ---- the EQ view panel (eqview.tsx): popover and window share it ----
   const evState: EqViewState = {
     ordering,
@@ -7730,6 +7755,7 @@ function MainApp() {
     targetError: overlay?.targetError ?? null,
     hasBounds: !!overlay?.boundsUpper.some((v) => v != null),
     deviceName: defaultDevice?.name ?? null,
+    listen: listenPrefs,
   };
   /** The playing output's settings. Fresh, so it's the output playing now;
    *  the main window comes forward when this was asked from a pop-out. */
@@ -7750,6 +7776,7 @@ function MainApp() {
     else if (c.type === "otherEar") setGhost(c.on);
     else if (c.type === "ghosts") setGhosts(c.prefs);
     else if (c.type === "join" && presets.active) joinPreset(presets.active, c.keep);
+    else if (c.type === "listen") setListenPrefs(c.prefs);
     else if (c.type === "openDevice") {
       setEqMenu(false);
       openOutputSettings();
@@ -8069,6 +8096,129 @@ function MainApp() {
     settleGesture(`nudge ${what}`);
     return true;
   };
+
+  // ---- the listening tone (ADR-0025, probe.tsx): hold C over the graph ----
+  /** Tell the engine the whole wish (it's idempotent). */
+  const sendProbe = () => {
+    const v = probeStore.get();
+    const p = listenRef.current;
+    invoke("eq_probe", {
+      wish: {
+        held: v.held && v.hover != null,
+        hz: v.hover ?? v.pos?.hz ?? 1000,
+        sweep: v.sweeping && v.sweep ? [v.sweep.lo, v.sweep.hi] : null,
+        noise: p.sound === "noise",
+        loudness: p.loudness,
+        levelDb: p.level,
+        rate: p.rate,
+      },
+    }).catch((e) => {
+      probeStore.set({ held: false, sweeping: false });
+      showNotice(String(e));
+    });
+  };
+  /** Let go of C (or, with `all`, stop a sweep too). */
+  const probeStop = (all: boolean) => {
+    const v = probeStore.get();
+    if (!v.held && !(all && v.sweeping)) return;
+    probeStore.set(all ? { held: false, sweeping: false } : { held: false });
+    sendProbe();
+  };
+  const probeFns = useRef({ stop: probeStop, notice: showNotice });
+  probeFns.current = { stop: probeStop, notice: showNotice };
+  /** The EQ page's listening keys. True = handled. */
+  const probeKey = (e: KeyboardEvent, k: string): boolean => {
+    if (e.ctrlKey || e.metaKey) return false;
+    const v = probeStore.get();
+    if (k === "c" && !e.altKey && v.hover != null) {
+      if (!e.repeat && !v.held) {
+        probeStore.set({ held: true });
+        sendProbe();
+      }
+      return true;
+    }
+    if ((k === "i" || k === "o") && !e.altKey && v.hover != null) {
+      // Clip Studio's semantics: one mark alone runs to the band's edge.
+      const f = v.hover;
+      const s = v.sweep;
+      const sweep = k === "i" ? { lo: f, hi: s && s.hi > f ? s.hi : 20000 } : { lo: s && s.lo < f ? s.lo : 20, hi: f };
+      probeStore.set({ sweep });
+      if (v.sweeping) sendProbe();
+      return true;
+    }
+    if (e.key === " " && v.sweep && !e.altKey) {
+      if (!e.repeat) {
+        probeStore.set({ sweeping: !v.sweeping });
+        sendProbe();
+      }
+      return true;
+    }
+    if ((e.key === "Escape" || (k === "x" && e.altKey)) && v.sweep) {
+      probeStore.set({ sweep: null, sweeping: false });
+      sendProbe();
+      return k === "x"; // Esc goes on to clear the selection too, as ever
+    }
+    return false;
+  };
+  /** The curve as drawn at `hz` (log-interpolated): the dot rides it. */
+  const curveAt = (hz: number) => {
+    if (!state || !state.freqs.length) return 0;
+    const fr = state.freqs;
+    const j = fr.findIndex((f) => f >= hz);
+    if (j === 0) return state.sumDb[0] - state.preampDb;
+    if (j < 0) return state.sumDb[fr.length - 1] - state.preampDb;
+    const t = Math.log(hz / fr[j - 1]) / Math.log(fr[j] / fr[j - 1]);
+    return state.sumDb[j - 1] + t * (state.sumDb[j] - state.sumDb[j - 1]) - state.preampDb;
+  };
+  const probeMove = (e: React.PointerEvent) => {
+    const p = svgPoint(e);
+    const inside = p.x >= px0 && p.x <= px1 && p.y >= py0 && p.y <= py1;
+    probeStore.set({ hover: inside ? Math.max(20, Math.min(FMAX, fOf(p.x))) : null });
+    if (probeStore.get().held) {
+      if (inside) sendProbe();
+      else probeStop(false);
+    }
+  };
+  const probeLeave = () => {
+    probeStore.set({ hover: null });
+    probeStop(false);
+  };
+  /** Click with C held: a narrow peak right where you're listening. */
+  const probeClick = (e: React.PointerEvent) => {
+    const v = probeStore.get();
+    if (!v.held || v.hover == null || e.button !== 0) return;
+    if ((e.target as Element).classList?.contains("handle")) return;
+    e.preventDefault();
+    addFilter(v.hover);
+  };
+  useEffect(() => {
+    const blur = () => probeFns.current.stop(false);
+    const hidden = () => document.hidden && probeFns.current.stop(true);
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", hidden);
+    const unPos = listen<ProbeView["pos"]>("probe-pos", (e) => probeStore.set({ pos: e.payload }));
+    const unErr = listen<string>("probe-error", (e) => {
+      probeStore.set({ held: false, sweeping: false });
+      probeFns.current.notice(e.payload);
+    });
+    return () => {
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", hidden);
+      unPos.then((u) => u());
+      unErr.then((u) => u());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Leaving the EQ page stops it; changed settings apply while it sounds.
+  useEffect(() => {
+    if (view !== "eq") probeFns.current.stop(true);
+  }, [view]);
+  useEffect(() => {
+    saveListen(listenPrefs);
+    const v = probeStore.get();
+    if (v.held || v.sweeping) sendProbe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenPrefs]);
 
   return (
     <div className="frame">
@@ -11175,7 +11325,14 @@ function MainApp() {
               ) : (
                 <span className={`ear-tag ear-${ear}`}>{EAR_NAME[ear]}</span>
               ))}
-            <svg viewBox={`0 0 ${gsize.w} ${gsize.h}`} className="graph" ref={svgRef}>
+            <svg
+              viewBox={`0 0 ${gsize.w} ${gsize.h}`}
+              className="graph"
+              ref={svgRef}
+              onPointerMove={probeMove}
+              onPointerLeave={probeLeave}
+              onPointerDown={probeClick}
+            >
               {/* Curves stay inside the plot: a deep chain (a REW import stacking LP + HP)
                   must not paint over the labels in the gutters. */}
               {graphGrid("eq-plot-area")}
@@ -11220,6 +11377,17 @@ function MainApp() {
                 />
               ))}
 
+              <ProbeLayer
+                store={probeStore}
+                xOf={xOf}
+                yOf={yOfPinned}
+                dbAt={curveAt}
+                plot={{ x0: px0, x1: px1, y0: py0, y1: py1 }}
+                clipId="eq-plot-area"
+                fmtHz={fmtHz}
+                fmtGain={fmtGain}
+              />
+
               {sel && (
                 <g
                   className="flag"
@@ -11235,6 +11403,7 @@ function MainApp() {
               {graphAxis()}
             </svg>
             {ghostLegend()}
+            <ProbeHint store={probeStore} style={{ right: PLOT_PAD.r + 8, bottom: PLOT_PAD.b + 24 }} />
             </div>
             {splitView && ear === "left" && idleEarGraph("right")}
           </div>
@@ -11354,7 +11523,7 @@ function MainApp() {
             <div
               className={`cell add ${ab.side === "b" ? "disabled" : ""}`}
               title={ab.side === "b" ? "You're hearing B (Flat): switch to A to edit" : "add a filter"}
-              onClick={addFilter}
+              onClick={() => addFilter()}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <path d="M8 3v10M3 8h10" />
