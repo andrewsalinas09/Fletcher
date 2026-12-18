@@ -238,6 +238,12 @@ export function EqViewPanel({
           <Switch on={li.loudness} onToggle={() => setLi({ loudness: !li.loudness })} />
         </div>
         <div className="ev-row">
+          <span className="room-key" title="Show the nearest note and how far off it is (A4 = 440 Hz) in the tone's readout">
+            Note name
+          </span>
+          <Switch on={li.note} onToggle={() => setLi({ note: !li.note })} />
+        </div>
+        <div className="ev-row">
           <span className="room-key">Level</span>
           <Seg opts={LEVELS} value={String(li.level)} onPick={(v) => setLi({ level: +v })} />
         </div>

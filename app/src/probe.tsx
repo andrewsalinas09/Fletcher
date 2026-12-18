@@ -16,9 +16,11 @@ export type ListenPrefs = {
   level: number;
   /** Sweep speed, octaves per second. */
   rate: number;
+  /** Show the nearest note and cents in the readout. */
+  note: boolean;
 };
 
-export const LISTEN_DEFAULTS: ListenPrefs = { sound: "sine", loudness: true, level: -34, rate: 1 };
+export const LISTEN_DEFAULTS: ListenPrefs = { sound: "sine", loudness: true, level: -34, rate: 1, note: false };
 export const LISTEN_LEVELS = [-46, -40, -34, -28];
 export const LISTEN_RATES = [0.5, 1, 2];
 const LS_KEY = "fletcher.listen";
@@ -32,6 +34,7 @@ export function loadListen(): ListenPrefs {
       loudness: p.loudness !== false,
       level: LISTEN_LEVELS.includes(p.level) ? p.level : LISTEN_DEFAULTS.level,
       rate: LISTEN_RATES.includes(p.rate) ? p.rate : LISTEN_DEFAULTS.rate,
+      note: p.note === true,
     };
   } catch {
     return LISTEN_DEFAULTS;
@@ -105,6 +108,7 @@ export function ProbeLayer({
   plot,
   fmtHz,
   fmtGain,
+  showNote,
 }: {
   store: ProbeStore;
   xOf: (hz: number) => number;
@@ -114,6 +118,8 @@ export function ProbeLayer({
   plot: Plot;
   fmtHz: (hz: number) => string;
   fmtGain: (db: number) => string;
+  /** The LISTEN setting: nearest note and cents in the readout. */
+  showNote: boolean;
 }) {
   const v = useProbe(store);
   // Where the tone is drawn: the cursor while C is held, else the engine's
@@ -184,7 +190,7 @@ export function ProbeLayer({
     const y = Math.max(plot.y0, Math.min(plot.y1, yOf(db)));
     // The contour wanted more than the cap allows here: say so (honesty).
     const capped = v.pos?.on && v.pos.capped ? " · capped" : "";
-    const label = `${fmtHz(hz)} Hz · ${fmtGain(db)} dB · ${noteOf(hz)}${capped}`;
+    const label = `${fmtHz(hz)} Hz · ${fmtGain(db)} dB${showNote ? ` · ${noteOf(hz)}` : ""}${capped}`;
     const w = label.length * 6.9 + 16;
     const tx = Math.max(plot.x0 + 4, Math.min(x - w / 2, plot.x1 - w - 4));
     const ty = y - 40 < plot.y0 + 2 ? y + 16 : y - 40;

@@ -11386,6 +11386,7 @@ function MainApp() {
                 plot={{ x0: px0, x1: px1, y0: py0, y1: py1 }}
                 fmtHz={fmtHz}
                 fmtGain={fmtGain}
+                showNote={listenPrefs.note}
               />
 
               {sel && (
