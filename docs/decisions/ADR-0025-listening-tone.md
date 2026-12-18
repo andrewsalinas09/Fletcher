@@ -9,9 +9,11 @@ A tone you steer with the cursor, played through your EQ:
 | Key / gesture (EQ page, cursor on the graph) | Does |
 |---|---|
 | Hold C | Play the frequency under the cursor; move to glide it; let go to stop |
+| Space while holding C | Lock the tone on at that frequency: let go of C and edit with your hands free; the readout says "locked" and its dot keeps riding the curve as you change it |
+| C again (while locked) | Plays at the cursor while held and lets the lock go: letting go is silence |
 | Click while holding C | Add a narrow peak (Q 4, 0 dB, selected) right there, ready for ↓ |
 | I / O | Mark the start / end of a sweep (one mark alone runs to 20 Hz or 20 kHz) |
-| Space (with a sweep marked) | Play / stop the sweep, back and forth between the marks |
+| Space (with a sweep marked, C not held) | Play / stop the sweep, back and forth between the marks; a sweep replaces a lock |
 | Esc | Stop the tone, remove its cursor and the sweep (and clear the selection, as before) |
 | Alt+X | Clear the sweep |
 
@@ -24,6 +26,7 @@ A tone you steer with the cursor, played through your EQ:
 - **Nothing jumps** (TB-20): the frequency glides in log steps (25 ms), the level glides (10 ms), and the tone opens and closes on a 20 ms raised cosine. The stream skips the player's 300 ms opening ramp, which would swallow a short press, because the tone ramps itself (`play_ramped`).
 - **What you see**: a straight, light vertical line (a wavy one was tried and dropped: busy); a pulsing dot riding the curve at that frequency; a readout `2.84k Hz · +3.1 dB · F7 -12¢` (the note and cents only with LISTEN › Note name, off by default: owner, after trying it; it helps when hunting a resonance you can whistle). It follows the audio's glide and fades with it. The sweep's marks are Clip Studio's (shaded span, edge lines, grips, IN / OUT and its width in octaves), in neutral ink rather than the boost orange, because on this graph orange means a boost. Reduced motion turns off the pulse.
 - **The keys are listed in the EQ view's LISTEN section**, not on the graph: a hint over the graph was tried and dropped (the graph stays clean).
+- **The lock** (owner's idea, after trying it): Space with C held means lock, always; Space without C keeps meaning the sweep, so they never collide. Clicking the graph while locked is an ordinary click (adding a filter stays tied to physically holding C). A lock survives switching to another window, because you asked for it; it still stops on Esc, when the window hides and when you leave the EQ page, so it never plays out of sight.
 - **It stops** on Esc, when C is released, the cursor leaves the graph, the window loses focus (a key-up that never arrives can't leave it stuck), the window hides, or you leave the EQ page. The stream lets go of the device after five silent seconds.
 - **It shares the one aux slot** with the generator preview and the reference noise, so a track starting, a blind test or the hearing profile stops it, and it refuses to start during a test or the profile. A Clip Studio track playing through the EQ pauses; one playing in bypass holds the output exclusively, so the tone refuses and says why.
 - **Pop-outs (rule 10)**: the LISTEN settings are in the EQ view panel, popover and window alike. The tone itself lives on the EQ graph, which no satellite draws.

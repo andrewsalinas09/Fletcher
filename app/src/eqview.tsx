@@ -253,7 +253,9 @@ export function EqViewPanel({
         </div>
         <span className="dim-sm">
           Hold C over the graph to hear that frequency through your EQ; click while holding it to add a filter
-          there. I and O mark a sweep, Space plays it, Esc clears it. Level is at 1 kHz, through your volume.
+          there. Press Space while holding C to lock the tone on and edit with your hands free; C again plays
+          once more and lets it go. I and O mark a sweep, Space plays it, Esc stops it all. Level is at 1 kHz,
+          through your volume.
         </span>
       </div>
     </div>

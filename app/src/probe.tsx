@@ -1,6 +1,7 @@
 // The EQ page's listening tone (ADR-0025): hold C over the graph and hear a
 // sine (or a third-octave of noise) at the cursor through your EQ; I / O mark
-// a sweep, Space plays it, Esc stops it all. The keys are listed in the EQ
+// a sweep, Space plays it; Space while holding C locks the tone on (C again
+// plays once more and lets go); Esc stops it all. The keys are listed in the EQ
 // view's LISTEN section, not on the graph. The engine is `eq_probe` (fletcher-core/probe.rs).
 //
 // The main window owns the wish (what to play) and writes the store; the
@@ -57,6 +58,8 @@ export type ProbeView = {
   /** The I / O marks. One alone runs to the band's edge, like Clip Studio's. */
   sweep: { lo: number; hi: number } | null;
   sweeping: boolean;
+  /** Space while holding C: the tone stays on at this Hz, hands free. */
+  locked: number | null;
   /** What the engine is playing (it glides; this is where it is). */
   pos: { hz: number; on: boolean; capped: boolean } | null;
 };
@@ -68,7 +71,7 @@ export type ProbeStore = {
 };
 
 export function createProbeStore(): ProbeStore {
-  let v: ProbeView = { hover: null, held: false, sweep: null, sweeping: false, pos: null };
+  let v: ProbeView = { hover: null, held: false, sweep: null, sweeping: false, locked: null, pos: null };
   const subs = new Set<() => void>();
   return {
     get: () => v,
@@ -124,7 +127,7 @@ export function ProbeLayer({
   const v = useProbe(store);
   // Where the tone is drawn: the cursor while C is held, else the engine's
   // position (a sweep). Smoothed like the audio's glide, so you see what you hear.
-  const target = v.held && v.hover != null ? v.hover : v.pos?.on ? v.pos.hz : null;
+  const target = v.held && v.hover != null ? v.hover : (v.locked ?? (v.pos?.on ? v.pos.hz : null));
   const active = target != null;
   const anim = useRef({ lf: Math.log2(target ?? 1000), alpha: 0, t: 0 });
   const targetRef = useRef(target);
@@ -188,7 +191,7 @@ export function ProbeLayer({
     const db = dbAt(hz);
     const y = Math.max(plot.y0, Math.min(plot.y1, yOf(db)));
     // The contour wanted more than the cap allows here: say so (honesty).
-    const capped = v.pos?.on && v.pos.capped ? " · capped" : "";
+    const capped = `${v.pos?.on && v.pos.capped ? " · capped" : ""}${v.locked != null && !v.held ? " · locked" : ""}`;
     const label = `${fmtHz(hz)} Hz · ${fmtGain(db)} dB${showNote ? ` · ${noteOf(hz)}` : ""}${capped}`;
     const w = label.length * 6.9 + 16;
     const tx = Math.max(plot.x0 + 4, Math.min(x - w / 2, plot.x1 - w - 4));

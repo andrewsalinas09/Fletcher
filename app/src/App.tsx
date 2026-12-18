@@ -8103,8 +8103,8 @@ function MainApp() {
     const p = listenRef.current;
     invoke("eq_probe", {
       wish: {
-        held: v.held && v.hover != null,
-        hz: v.hover ?? v.pos?.hz ?? 1000,
+        held: (v.held && v.hover != null) || v.locked != null,
+        hz: v.held && v.hover != null ? v.hover : (v.locked ?? v.hover ?? v.pos?.hz ?? 1000),
         sweep: v.sweeping && v.sweep ? [v.sweep.lo, v.sweep.hi] : null,
         noise: p.sound === "noise",
         loudness: p.loudness,
@@ -8112,15 +8112,15 @@ function MainApp() {
         rate: p.rate,
       },
     }).catch((e) => {
-      probeStore.set({ held: false, sweeping: false });
+      probeStore.set({ held: false, sweeping: false, locked: null });
       showNotice(String(e));
     });
   };
-  /** Let go of C (or, with `all`, stop a sweep too). */
+  /** Let go of C (a lock keeps sounding), or with `all` stop everything. */
   const probeStop = (all: boolean) => {
     const v = probeStore.get();
-    if (!v.held && !(all && v.sweeping)) return;
-    probeStore.set(all ? { held: false, sweeping: false } : { held: false });
+    if (!v.held && !(all && (v.sweeping || v.locked != null))) return;
+    probeStore.set(all ? { held: false, sweeping: false, locked: null } : { held: false });
     sendProbe();
   };
   const probeFns = useRef({ stop: probeStop, notice: showNotice });
@@ -8131,7 +8131,8 @@ function MainApp() {
     const v = probeStore.get();
     if (k === "c" && !e.altKey && v.hover != null) {
       if (!e.repeat && !v.held) {
-        probeStore.set({ held: true });
+        // C while locked plays here once more and lets the lock go.
+        probeStore.set({ held: true, locked: null });
         sendProbe();
       }
       return true;
@@ -8145,17 +8146,23 @@ function MainApp() {
       if (v.sweeping) sendProbe();
       return true;
     }
+    if (e.key === " " && v.held && v.hover != null) {
+      // Space while holding C: lock the tone on, hands free to edit.
+      if (!e.repeat) probeStore.set({ locked: v.hover });
+      return true;
+    }
     if (e.key === " " && v.sweep && !e.altKey) {
       if (!e.repeat) {
-        probeStore.set({ sweeping: !v.sweeping });
+        // A sweep replaces a lock.
+        probeStore.set({ sweeping: !v.sweeping, locked: null });
         sendProbe();
       }
       return true;
     }
     if (e.key === "Escape" || (k === "x" && e.altKey && v.sweep)) {
       // Esc removes the tone's cursor and the sweep (C again brings it back).
-      const was = v.held || v.sweeping;
-      probeStore.set({ held: false, sweep: null, sweeping: false });
+      const was = v.held || v.sweeping || v.locked != null;
+      probeStore.set({ held: false, sweep: null, sweeping: false, locked: null });
       if (was) sendProbe();
       return k === "x"; // Esc goes on to clear the selection too, as ever
     }
@@ -8199,7 +8206,7 @@ function MainApp() {
     document.addEventListener("visibilitychange", hidden);
     const unPos = listen<ProbeView["pos"]>("probe-pos", (e) => probeStore.set({ pos: e.payload }));
     const unErr = listen<string>("probe-error", (e) => {
-      probeStore.set({ held: false, sweeping: false });
+      probeStore.set({ held: false, sweeping: false, locked: null });
       probeFns.current.notice(e.payload);
     });
     return () => {
