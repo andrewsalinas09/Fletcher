@@ -4024,12 +4024,53 @@ button.ghost {
   margin-left: 32px;
 }
 
-/* A long note wraps to the panel's width instead of setting it: the popover
-   is right-anchored, so a wide one grew off the window's left edge. */
-.ev-note {
-  width: 0;
-  min-width: 100%;
-  line-height: 1.45;
+/* A section label with a help ? beside it (HelpTip, controls.tsx). */
+.lab-label-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The help ?: a small circled mark, dim until hovered. */
+.help-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: 9.5px;
+  letter-spacing: 0;
+  line-height: 1;
+  color: var(--dim);
+  cursor: help;
+  user-select: none;
+}
+
+.help-q:hover,
+.help-q.on {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* Keys and what they do, in a tooltip: key on the left, mono. */
+.tooltip .t-keylist {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 2px 0 8px;
+}
+
+.tooltip .t-keylist dt {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10.5px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.tooltip .t-keylist dd {
+  margin: 0;
 }
 
 .ev-swatch {

@@ -1,7 +1,56 @@
 // Shared controls: one look and one behavior everywhere (owner, 2026-11-04:
 // "everywhere this should be standard"). A new slider anywhere uses
 // SliderField, not a bare <input type="range">.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+/** A circled ? that shows the app's tooltip on hover: for help too long to
+ *  sit inline. Self-contained (it works in pop-out windows, which don't have
+ *  the main window's tip system), drawn over everything through a portal so a
+ *  scrolling panel can't clip it. */
+export function HelpTip({ children }: { children: React.ReactNode }) {
+  const icon = useRef<HTMLSpanElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  // Below the icon, kept inside the window.
+  useLayoutEffect(() => {
+    if (!open || !icon.current || !box.current) return;
+    const r = icon.current.getBoundingClientRect();
+    const b = box.current.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left - 12, window.innerWidth - b.width - 8));
+    const below = r.bottom + 8;
+    const top = below + b.height > window.innerHeight - 8 ? Math.max(8, r.top - b.height - 8) : below;
+    setAt({ left, top });
+  }, [open]);
+  return (
+    <>
+      <span
+        ref={icon}
+        className={`help-q mono ${open ? "on" : ""}`}
+        aria-label="help"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => {
+          setOpen(false);
+          setAt(null);
+        }}
+      >
+        ?
+      </span>
+      {open &&
+        createPortal(
+          <div
+            ref={box}
+            className="tooltip"
+            style={at ? { left: at.left, top: at.top } : { left: -9999, top: 0, visibility: "hidden" }}
+          >
+            {children}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
 
 /** A labeled slider with a typed value and its unit: the EQ page's scale
  *  sliders, as the standard. Dragging changes the value live; typing changes

@@ -5,6 +5,7 @@
 // Redesigning the panel means touching this file.
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { HelpTip } from "./controls";
 import { useSatellite } from "./satellite";
 import { TargetPicker, type GhostPrefs, type TargetLibrary } from "./targets";
 import { LISTEN_LEVELS, LISTEN_RATES, type ListenPrefs } from "./probe";
@@ -226,7 +227,26 @@ export function EqViewPanel({
       </div>
 
       <div className="ev-sect">
-        <span className="mono lab-label">LISTEN</span>
+        <span className="mono lab-label lab-label-help">
+          LISTEN
+          <HelpTip>
+            <div className="t-title">Hear a frequency on the graph</div>
+            <p>A tone through your EQ: what you hear is your headphones plus your EQ at that frequency.</p>
+            <dl className="t-keylist">
+              <dt>hold C</dt>
+              <dd>play the frequency under the cursor</dd>
+              <dt>click, C held</dt>
+              <dd>add a filter there</dd>
+              <dt>Space, C held</dt>
+              <dd>lock the tone on; C again lets it go</dd>
+              <dt>I / O</dt>
+              <dd>mark a sweep; Space plays it</dd>
+              <dt>Esc</dt>
+              <dd>stop it all</dd>
+            </dl>
+            <p className="t-keys">Level is at 1 kHz, through your volume.</p>
+          </HelpTip>
+        </span>
         <div className="ev-row">
           <span className="room-key">Sound</span>
           <Seg opts={SOUNDS} value={li.sound} onPick={(v) => setLi({ sound: v })} />
@@ -251,12 +271,6 @@ export function EqViewPanel({
           <span className="room-key">Sweep</span>
           <Seg opts={RATES} value={String(li.rate)} onPick={(v) => setLi({ rate: +v })} />
         </div>
-        <span className="dim-sm ev-note">
-          Hold C over the graph to hear that frequency through your EQ; click while holding it to add a filter
-          there. Press Space while holding C to lock the tone on and edit with your hands free; C again plays
-          once more and lets it go. I and O mark a sweep, Space plays it, Esc stops it all. Level is at 1 kHz,
-          through your volume.
-        </span>
       </div>
     </div>
   );
