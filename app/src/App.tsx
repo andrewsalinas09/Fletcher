@@ -10,7 +10,6 @@ import { PresetPalette, type AutoeqEntry } from "./presetmenu";
 import {
   createProbeStore,
   loadListen,
-  ProbeHint,
   ProbeLayer,
   saveListen,
   type ListenPrefs,
@@ -8153,9 +8152,11 @@ function MainApp() {
       }
       return true;
     }
-    if ((e.key === "Escape" || (k === "x" && e.altKey)) && v.sweep) {
-      probeStore.set({ sweep: null, sweeping: false });
-      sendProbe();
+    if (e.key === "Escape" || (k === "x" && e.altKey && v.sweep)) {
+      // Esc removes the tone's cursor and the sweep (C again brings it back).
+      const was = v.held || v.sweeping;
+      probeStore.set({ held: false, sweep: null, sweeping: false });
+      if (was) sendProbe();
       return k === "x"; // Esc goes on to clear the selection too, as ever
     }
     return false;
@@ -11383,7 +11384,6 @@ function MainApp() {
                 yOf={yOfPinned}
                 dbAt={curveAt}
                 plot={{ x0: px0, x1: px1, y0: py0, y1: py1 }}
-                clipId="eq-plot-area"
                 fmtHz={fmtHz}
                 fmtGain={fmtGain}
               />
@@ -11403,7 +11403,6 @@ function MainApp() {
               {graphAxis()}
             </svg>
             {ghostLegend()}
-            <ProbeHint store={probeStore} style={{ right: PLOT_PAD.r + 8, bottom: PLOT_PAD.b + 24 }} />
             </div>
             {splitView && ear === "left" && idleEarGraph("right")}
           </div>

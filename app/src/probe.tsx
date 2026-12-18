@@ -1,9 +1,10 @@
 // The EQ page's listening tone (ADR-0025): hold C over the graph and hear a
 // sine (or a third-octave of noise) at the cursor through your EQ; I / O mark
-// a sweep, Space plays it. The engine is `eq_probe` (fletcher-core/probe.rs).
+// a sweep, Space plays it, Esc stops it all. The keys are listed in the EQ
+// view's LISTEN section, not on the graph. The engine is `eq_probe` (fletcher-core/probe.rs).
 //
 // The main window owns the wish (what to play) and writes the store; the
-// overlay and the hint read it, so a mouse move redraws only them, never the
+// overlay reads it, so a mouse move redraws only them, never the
 // whole page.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -102,7 +103,6 @@ export function ProbeLayer({
   yOf,
   dbAt,
   plot,
-  clipId,
   fmtHz,
   fmtGain,
 }: {
@@ -112,7 +112,6 @@ export function ProbeLayer({
   /** The curve as drawn, at `hz`. */
   dbAt: (hz: number) => number;
   plot: Plot;
-  clipId: string;
   fmtHz: (hz: number) => string;
   fmtGain: (db: number) => string;
 }) {
@@ -121,7 +120,7 @@ export function ProbeLayer({
   // position (a sweep). Smoothed like the audio's glide, so you see what you hear.
   const target = v.held && v.hover != null ? v.hover : v.pos?.on ? v.pos.hz : null;
   const active = target != null;
-  const anim = useRef({ lf: Math.log2(target ?? 1000), phase: 0, alpha: 0, t: 0 });
+  const anim = useRef({ lf: Math.log2(target ?? 1000), alpha: 0, t: 0 });
   const targetRef = useRef(target);
   targetRef.current = target;
   const [, setTick] = useState(0);
@@ -140,9 +139,6 @@ export function ProbeLayer({
       const tg = targetRef.current;
       if (tg != null) a.lf += (Math.log2(tg) - a.lf) * (1 - Math.exp(-dt / 0.03));
       a.alpha = tg != null ? Math.min(1, a.alpha + dt / 0.08) : Math.max(0, a.alpha - dt / 0.15);
-      // The wiggle runs faster and finer as the pitch rises (log, calm).
-      const t = Math.max(0, Math.min(1, (a.lf - Math.log2(20)) / Math.log2(1000)));
-      a.phase = (a.phase + dt * (0.6 + 3.4 * t)) % 1;
       setTick((n) => n + 1);
       if (a.alpha > 0 || tg != null) raf = requestAnimationFrame(frame);
       else running.current = false;
@@ -186,14 +182,6 @@ export function ProbeLayer({
     const x = xOf(hz);
     const db = dbAt(hz);
     const y = Math.max(plot.y0, Math.min(plot.y1, yOf(db)));
-    const t = Math.max(0, Math.min(1, (a.lf - Math.log2(20)) / Math.log2(1000)));
-    const lambda = 28 - 20 * t;
-    const amp = 3.2;
-    let d = "";
-    for (let yy = plot.y0; yy <= plot.y1; yy += 2) {
-      const xx = x + amp * Math.sin(2 * Math.PI * ((yy - plot.y0) / lambda - a.phase));
-      d += `${d ? "L" : "M"}${xx.toFixed(1)} ${yy}`;
-    }
     // The contour wanted more than the cap allows here: say so (honesty).
     const capped = v.pos?.on && v.pos.capped ? " · capped" : "";
     const label = `${fmtHz(hz)} Hz · ${fmtGain(db)} dB · ${noteOf(hz)}${capped}`;
@@ -202,7 +190,7 @@ export function ProbeLayer({
     const ty = y - 40 < plot.y0 + 2 ? y + 16 : y - 40;
     tone = (
       <g className="probe-tone" style={{ opacity: a.alpha }}>
-        <path d={d} className="probe-wave" clipPath={`url(#${clipId})`} />
+        <line x1={x} x2={x} y1={plot.y0} y2={plot.y1} className="probe-line" />
         <circle cx={x} cy={y} r={5} className="probe-halo" />
         <circle cx={x} cy={y} r={4.5} className="probe-dot" />
         <g transform={`translate(${tx}, ${ty})`} className="probe-tag">
@@ -220,19 +208,5 @@ export function ProbeLayer({
       {sweepMarks()}
       {tone}
     </g>
-  );
-}
-
-/** Over the graph while the cursor is on it: the keys, quietly. */
-export function ProbeHint({ store, style }: { store: ProbeStore; style: React.CSSProperties }) {
-  const v = useProbe(store);
-  const show = v.hover != null && !v.held;
-  const text = v.sweep
-    ? `hold C to listen · Space ${v.sweeping ? "stops" : "plays"} the sweep · Esc clears it`
-    : "hold C to listen · I / O mark a sweep · click with C held adds a filter";
-  return (
-    <div className={`probe-hint mono ${show ? "on" : ""}`} style={style}>
-      {text}
-    </div>
   );
 }

@@ -4105,11 +4105,10 @@ button.ghost {
   fill: var(--dim);
 }
 
-.probe-wave {
-  fill: none;
+.probe-line {
   stroke: var(--ink);
-  stroke-width: 1.3;
-  opacity: 0.5;
+  stroke-width: 1;
+  opacity: 0.3;
 }
 
 .probe-dot {
@@ -4147,23 +4146,6 @@ button.ghost {
   font-family: "IBM Plex Mono", monospace;
   font-size: 11.5px;
   fill: var(--paper);
-}
-
-.probe-hint {
-  position: absolute;
-  pointer-events: none;
-  font-size: 10.5px;
-  color: var(--dim);
-  padding: 3px 8px;
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  border: 1px solid var(--line);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.probe-hint.on {
-  opacity: 1;
-  transition-delay: 0.5s;
 }
 
 @media (prefers-reduced-motion: reduce) {
