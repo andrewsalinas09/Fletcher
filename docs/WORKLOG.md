@@ -8,7 +8,8 @@ Append-only session journal. Newest entry first.
 - **Learned:** filtered pink noise sits 17.4 dB under a sine of the same amplitude at every frequency (constant-Q band on pink: equal power per band), so one constant matches them; its peaks need a cap a third of the sine's.
 - **Owner, after trying it:** Esc removes the cursor; no hint on the graph (the keys live in the settings); a straight, lighter line instead of the wave.
 - **Owner's idea, built:** Space while holding C locks the tone on (hands free to edit while listening); C again plays once more and lets go; Esc off. Also: the note + cents readout became a LISTEN setting (off by default), and the mark now fades when the tone stops (the loop was being cancelled, freezing it).
-- **Next:** the owner tries it in the dev app (TB-70), including the LISTEN settings from the popped-out EQ view; then a release.
+- **Also:** the LISTEN keys moved behind a circled ? (`HelpTip`, controls.tsx: a reusable, portal-drawn tooltip that works in pop-outs too), after a long inline note had widened the right-anchored popover off the window.
+- **Shipped:** 0.8.3, closing issue #16.
 
 ## 2026-11-09 — Keyboard editing on the EQ page (ADR-0024)
 

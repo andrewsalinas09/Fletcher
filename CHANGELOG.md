@@ -4,7 +4,7 @@ Each version's section becomes its GitHub release notes and the "what's new" tex
 
 ## 0.8.3
 
-- **Hear any frequency on the EQ page.** Hold C with the cursor on the graph and you hear that frequency through your EQ; move the mouse to sweep it by ear, and click while holding C to drop a filter right there. Press Space while holding C to lock the tone on, then tweak with your hands free; Esc turns it off. I and O mark a range, Space sweeps back and forth across it, Esc clears it (the same keys as Clip Studio). Choose a sine or a band of noise, the level and the sweep speed in the EQ view's ⚙ › LISTEN. The tone is leveled along the equal-loudness curve, so a bump you hear is your headphones and your EQ, not your ears' natural tilt.
+- **Hear any frequency on the EQ page.** Hold C with the cursor on the graph and you hear that frequency through your EQ; move the mouse to sweep it by ear, and click while holding C to drop a filter right there. Press Space while holding C to lock the tone on, then tweak with your hands free; Esc turns it off. I and O mark a range, Space sweeps back and forth across it, Esc clears it (the same keys as Clip Studio). Choose a sine or a band of noise, the level, the sweep speed and whether to show the musical note in the EQ view's ⚙ › LISTEN; the ? beside LISTEN lists the keys. The tone is leveled along the equal-loudness curve, so a bump you hear is your headphones and your EQ, not your ears' natural tilt.
 
 ## 0.8.2
 
