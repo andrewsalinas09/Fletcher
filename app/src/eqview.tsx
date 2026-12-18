@@ -251,7 +251,7 @@ export function EqViewPanel({
           <span className="room-key">Sweep</span>
           <Seg opts={RATES} value={String(li.rate)} onPick={(v) => setLi({ rate: +v })} />
         </div>
-        <span className="dim-sm">
+        <span className="dim-sm ev-note">
           Hold C over the graph to hear that frequency through your EQ; click while holding it to add a filter
           there. Press Space while holding C to lock the tone on and edit with your hands free; C again plays
           once more and lets it go. I and O mark a sweep, Space plays it, Esc stops it all. Level is at 1 kHz,

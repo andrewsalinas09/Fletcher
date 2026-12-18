@@ -4024,6 +4024,14 @@ button.ghost {
   margin-left: 32px;
 }
 
+/* A long note wraps to the panel's width instead of setting it: the popover
+   is right-anchored, so a wide one grew off the window's left edge. */
+.ev-note {
+  width: 0;
+  min-width: 100%;
+  line-height: 1.45;
+}
+
 .ev-swatch {
   display: block;
 }
