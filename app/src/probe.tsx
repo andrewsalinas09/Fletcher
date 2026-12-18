@@ -131,6 +131,10 @@ export function ProbeLayer({
   targetRef.current = target;
   const [, setTick] = useState(0);
   const running = useRef(false);
+  const raf = useRef(0);
+  // Only unmounting cancels the loop: when the tone stops, the loop must keep
+  // running to fade the mark out (cancelling it then froze the mark on screen).
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
   useEffect(() => {
     if (!active || running.current) return;
@@ -138,7 +142,6 @@ export function ProbeLayer({
     const a = anim.current;
     if (a.alpha === 0 && targetRef.current != null) a.lf = Math.log2(targetRef.current);
     a.t = performance.now();
-    let raf = 0;
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - a.t) / 1000);
       a.t = now;
@@ -146,14 +149,10 @@ export function ProbeLayer({
       if (tg != null) a.lf += (Math.log2(tg) - a.lf) * (1 - Math.exp(-dt / 0.03));
       a.alpha = tg != null ? Math.min(1, a.alpha + dt / 0.08) : Math.max(0, a.alpha - dt / 0.15);
       setTick((n) => n + 1);
-      if (a.alpha > 0 || tg != null) raf = requestAnimationFrame(frame);
+      if (a.alpha > 0 || tg != null) raf.current = requestAnimationFrame(frame);
       else running.current = false;
     };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      running.current = false;
-    };
+    raf.current = requestAnimationFrame(frame);
   }, [active]);
 
   const sweepMarks = () => {
