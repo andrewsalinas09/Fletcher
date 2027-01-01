@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 // BtbN's canonical Windows builds; the zip carries ffmpeg.exe + ffprobe.exe.
 const FFMPEG_URL: &str =
-    "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip";
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+    
 
 pub fn tools_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("tools")
