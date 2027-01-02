@@ -2,6 +2,12 @@
 
 Append-only session journal. Newest entry first.
 
+## 2027-01-01 — Two contributor PRs verified and merged (#23, #24)
+
+- **Did:** verified and merged abafdez's PRs. #23: the ffmpeg download moves from `BtbN/FFmpeg-Builds` to `FFmpeg-Builds/FFmpeg-Builds` (GitHub resolves the old name to the same repository, transferred to an organization in 2026-11; the new URL serves the same zip; the old one still redirected). #24 (which carried #23's commit, fmt-clean): AutoEQ index links are split at the `)` that closes their own `(` instead of the first one; on main that had cut 2,560 of AutoEQ's 8,850 paths and 404'd them. Merged #24 with a merge commit, so #23 closed as merged. Follow-ups: a fallback to the first `)` for the one AutoEQ entry whose name never closes its `(` (the new parser dropped it) with a test, the ffmpeg comments, TB-71, IMPORTS, and `npm audit fix` (vite 7.3.8, source-map-js 1.3.0, semver 6.3.2: dev-server advisories only, nothing ships in the app). Checked against AutoEQ's real index (all 8,850 parse) and fetched a sample of once-broken presets.
+- **Learned:** a scratch worktree built into the main `target/` leaves test binaries with the worktree's `CARGO_MANIFEST_DIR` baked in: once the worktree is gone, fixture tests fail with "path not found" until `cargo clean -p`. Give a worktree its own target dir.
+- **Next:** plan issue #22; release both together (0.8.4).
+
 ## 2026-12-18 — Hear a frequency on the EQ page (ADR-0025, issue #16)
 
 - **Did:** the owner's issue #16: Clip Studio's held C as a tone on the EQ graph. Walked through uses (finding resonances, checking a filter, fixing what you found) and options; the owner chose equal loudness, I / O sweeps with Esc clearing them, sine/noise as an EQ view setting, and a mouse-over hint. Built `fletcher-core::iso226` (ISO 226:2003 contours, research note) and `probe` (gated, gliding sine or third-octave pink noise, sweep, cap; 8 tests), `play_ramped` so the tone isn't swallowed by the 300 ms opening ramp, the `eq_probe` command on the aux slot (shared path: APO applies your EQ), and `probe.tsx` (store, overlay with a light line / riding dot / readout with note name, sweep marks) wired into the EQ graph, keys and the EQ view's new LISTEN section.

@@ -1257,7 +1257,10 @@ fn parse_autoeq_index(text: &str) -> Vec<AutoeqEntry> {
             let line = line.trim();
             let rest = line.strip_prefix("- [")?;
             let (name, rest) = rest.split_once("](")?;
-            let (link, tail) = split_markdown_link(rest)?;
+            // Parentheses pair up ("DT 770 Pro (80 Ohm)", TB-71). An entry
+            // whose name never closes its "(" (AutoEq has one) falls back to
+            // the first ")", which is where its folder name really ends.
+            let (link, tail) = split_markdown_link(rest).or_else(|| rest.split_once(')'))?;
             let path = link.strip_prefix("./")?.to_string();
             Some(AutoeqEntry {
                 name: name.to_string(),
@@ -7609,5 +7612,18 @@ mod autoeq_index_tests {
         assert_eq!(entries[2].name, "Model (v2) (Open)");
         assert_eq!(entries[2].path, "Source/over-ear/Model%20(v2)%20(Open)");
         assert_eq!(entries[2].note, "by Source (2024)");
+    }
+
+    #[test]
+    fn an_unclosed_parenthesis_still_parses() {
+        // A real AutoEq entry: the name opens "(" and never closes it.
+        let index = "- [NF ACOUS NA2+ (Final Audio Type E eartips](./Super%20Review/in-ear/NF%20ACOUS%20NA2+%20(Final%20Audio%20Type%20E%20eartips) by Super Review\n";
+        let entries = parse_autoeq_index(index);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(
+            entries[0].path,
+            "Super%20Review/in-ear/NF%20ACOUS%20NA2+%20(Final%20Audio%20Type%20E%20eartips"
+        );
+        assert_eq!(entries[0].note, "by Super Review");
     }
 }

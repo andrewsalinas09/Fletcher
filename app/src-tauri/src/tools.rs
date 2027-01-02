@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
-// BtbN's canonical Windows builds; the zip carries ffmpeg.exe + ffprobe.exe.
+// The FFmpeg-Builds project's Windows builds (BtbN's, moved to the FFmpeg-Builds
+// organization in 2026); the zip carries ffmpeg.exe + ffprobe.exe.
 const FFMPEG_URL: &str =
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
 
@@ -80,7 +81,7 @@ pub fn install_ytdlp(
     Ok(dest)
 }
 
-/// Install ffmpeg (+ ffprobe): download BtbN's zip, extract with Windows'
+/// Install ffmpeg (+ ffprobe): download the FFmpeg-Builds zip, extract with Windows'
 /// built-in bsdtar, keep the two exes, drop the rest.
 pub fn install_ffmpeg(
     data_dir: &Path,

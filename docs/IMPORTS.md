@@ -115,7 +115,7 @@ Measurements, targets and bounds each come at their own level. Fletcher places t
 
 **Another tool's chain** (New preset… › Peace's chain, or any other tool whose file is Included in APO's config): copies that tool's filters and preamp into a new preset, to edit as your own. Peace empties `peace.txt` while its EQ is switched off, so Fletcher reads Peace's saved state (`Last Configuration.peace`) then; it works with Peace on or off. Fletcher never changes the other tool's files.
 
-**AutoEQ corrections** (type a headphone's name in the preset menu): AutoEQ's published parametric EQ for that headphone and measurement, fetched and cached, as a new preset.
+**AutoEQ corrections** (type a headphone's name in the preset menu): AutoEQ's published parametric EQ for that headphone and measurement, fetched and cached, as a new preset. The search reads AutoEQ's `results/INDEX.md`, a list of Markdown links `[name](./path) by measurer`; a path ends at the `)` that closes its own `(`, so names with parentheses ("DT 770 Pro (80 Ohm)") load whole (TB-71).
 
 **A target…** (New preset… › A target…): fits the playing output's headphone to the chosen target with AutoEQ's own method, ported to Fletcher and checked against AutoEQ's published results (within 0.06 dB on average up to 10 kHz for the HD 650 and Harman over-ear 2018):
 
