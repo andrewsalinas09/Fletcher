@@ -1228,13 +1228,36 @@ struct AutoeqEntry {
     note: String,
 }
 
+fn split_markdown_link(rest: &str) -> Option<(&str, &str)> {
+    let mut depth = 1usize;
+    let mut escaped = false;
+    for (i, b) in rest.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match b {
+            b'\\' => escaped = true,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((&rest[..i], &rest[i + 1..]));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn parse_autoeq_index(text: &str) -> Vec<AutoeqEntry> {
     text.lines()
         .filter_map(|line| {
             let line = line.trim();
             let rest = line.strip_prefix("- [")?;
             let (name, rest) = rest.split_once("](")?;
-            let (link, tail) = rest.split_once(')')?;
+            let (link, tail) = split_markdown_link(rest)?;
             let path = link.strip_prefix("./")?.to_string();
             Some(AutoeqEntry {
                 name: name.to_string(),
@@ -7552,5 +7575,39 @@ mod level_write_tests {
         assert_eq!(studio_side_trim_db(4.0, "b"), 0.0);
         assert_eq!(studio_side_trim_db(-6.0, "b"), -6.0);
         assert_eq!(studio_side_trim_db(-6.0, "a"), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod autoeq_index_tests {
+    use super::*;
+
+    #[test]
+    fn parses_urls_containing_parentheses() {
+        let index = "\
+- [Sennheiser HD 650](./oratory1990/over-ear/Sennheiser%20HD%20650) by oratory1990
+- [Beyerdynamic DT 770 Pro (80 Ohm)](./Auriculares%20Argentina/over-ear/Beyerdynamic%20DT%20770%20Pro%20(80%20Ohm)) by Auriculares Argentina
+- [Model (v2) (Open)](./Source/over-ear/Model%20(v2)%20(Open)) by Source (2024)
+";
+        let entries = parse_autoeq_index(index);
+        assert_eq!(entries.len(), 3);
+
+        assert_eq!(entries[0].name, "Sennheiser HD 650");
+        assert_eq!(
+            entries[0].path,
+            "oratory1990/over-ear/Sennheiser%20HD%20650"
+        );
+        assert_eq!(entries[0].note, "by oratory1990");
+
+        assert_eq!(entries[1].name, "Beyerdynamic DT 770 Pro (80 Ohm)");
+        assert_eq!(
+            entries[1].path,
+            "Auriculares%20Argentina/over-ear/Beyerdynamic%20DT%20770%20Pro%20(80%20Ohm)"
+        );
+        assert_eq!(entries[1].note, "by Auriculares Argentina");
+
+        assert_eq!(entries[2].name, "Model (v2) (Open)");
+        assert_eq!(entries[2].path, "Source/over-ear/Model%20(v2)%20(Open)");
+        assert_eq!(entries[2].note, "by Source (2024)");
     }
 }
