@@ -139,6 +139,7 @@ Settled by the owner: off by default, unlocked in Settings, one button on the EQ
   - **Right:** right solid, left faint.
   - **Both:** both solid.
 - **Ear colors:** black (the normal ink) for left, crimson (`#b4283f`) for right, each with a faint version. Tried live and dropped on 2026-10-30: orange right ("+gain is already orange"), indigo left (too close to the cut blue), teal cuts so the left could be blue, and a bluer black. The owner settled on the original ink.
+- **L+R (ADR-0026, issue #22, 2027-01-01):** the ear picker in Both and Split also offers L+R: edit one ear and the other ear's response moves by the same amount.
 - **The active ear:** the filter strip shows one ear at a time, and the strip takes on that ear's color as a faint overlay ("the currently active one will have the color under").
   - **Split** (a view: two graphs, one per ear, one shared strip at the bottom): click the other graph to make its ear active.
   - **Both** (both curves on one graph): a small dropdown on the left side picks the active ear. It appears only in Both.

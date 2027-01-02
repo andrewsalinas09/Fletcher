@@ -6,6 +6,7 @@ Each version's section becomes its GitHub release notes and the "what's new" tex
 
 - **AutoEQ presets with parentheses in the name now load.** About three in ten of AutoEQ's headphones, such as "Beyerdynamic DT 770 Pro (80 Ohm)" or "Sennheiser HD 800 (sample 1)", failed with a "not found" error. Thanks to @abafdez for the fix.
 - **The ffmpeg download follows the builds to their new home** on GitHub (also @abafdez).
+- **L+R editing for per-ear presets.** In the Both or Split view, pick L+R in the ear menu: whatever you do to one ear happens to the other too, so a bass shelf or a treble tweak goes on both without touching your ear-matching corrections. Technically, the other ear's response moves by exactly the same amount (issue #22).
 
 ## 0.8.3
 

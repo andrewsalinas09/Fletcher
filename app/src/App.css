@@ -4203,3 +4203,14 @@ button.ghost {
     opacity: 0;
   }
 }
+
+/* L+R (ADR-0026): a filter only the edited ear has, tagged in the strip. */
+.cell-side {
+  position: absolute;
+  bottom: 3px;
+  right: 5px;
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  pointer-events: auto;
+}

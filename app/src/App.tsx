@@ -4403,6 +4403,25 @@ function MainApp() {
   const [earView, setEarViewState] = useState<EarView>(() =>
     readPref("fletcher.earview", ["left", "right", "both", "split"] as const, "both"),
   );
+  const earViewRef = useRef(earView);
+  earViewRef.current = earView;
+  // L+R (ADR-0026, issue #22): in the Both and Split views, whatever you do to
+  // the ear you're editing happens to the other too (its response moves by
+  // the same amount). Left and Right stay explicit.
+  const [earLink, setEarLinkState] = useState(() => readPref("fletcher.earlink", ["on", "off"] as const, "off") === "on");
+  const earLinkRef = useRef(earLink);
+  earLinkRef.current = earLink;
+  /** Where the current L+R gesture started: both ears as the preset had them.
+   *  Every step is mirrored from here (so a drag is live and never piles up);
+   *  cleared when a gesture ends or anything else changes the chains. */
+  const mirrorBase = useRef<{ preset: string | null; ear: Ear; base: ChainSnap; other: ChainSnap } | null>(null);
+  const linkOn = () =>
+    earLinkRef.current && !!rawRef.current?.split && (earViewRef.current === "both" || earViewRef.current === "split");
+  const setEarLink = (on: boolean) => {
+    mirrorBase.current = null;
+    setEarLinkState(on);
+    writePref("fletcher.earlink", on ? "on" : "off");
+  };
   const [ghost, setGhostState] = useState(() => readPref("fletcher.ghost", ["on", "off"] as const, "off") === "on");
   const setGhost = (on: boolean) => {
     setGhostState(on);
@@ -4464,6 +4483,7 @@ function MainApp() {
   const [hpEdit, setHpEdit] = useState<HeadphoneRow | { deviceId: string; deviceName: string; headphone: null } | null>(null);
   /** Take a state from the backend: keep both ears, show the active one. */
   const adopt = (s: EqState) => {
+    mirrorBase.current = null;
     rawRef.current = s;
     setRaw(s);
     setState(projectEar(s, earRef.current));
@@ -6316,7 +6336,13 @@ function MainApp() {
   // chains, replacing only that ear, and drops it if the preset is no longer
   // active. So nothing in flight can land on the wrong preset or ear, and the
   // other ear is never rebuilt here from a possibly stale copy.
-  type Push = { filters: EqFilter[]; ear: Ear; preset: string | null };
+  type Push = {
+    filters: EqFilter[];
+    ear: Ear;
+    preset: string | null;
+    /** L+R: where the gesture started (ADR-0026). */
+    mirror?: { base: ChainSnap; other: ChainSnap } | null;
+  };
   const pendingPush = useRef<Push | null>(null);
   const pushChain = (filters: EqFilter[], immediate = false) => {
     // The net under every edit path (pop-outs, keys, the filter editor): on
@@ -6331,6 +6357,7 @@ function MainApp() {
         right: null,
         preset: w.preset,
         ear: w.ear,
+        mirrorFrom: w.mirror ?? null,
       })
         .then((s) => {
           rawRef.current = s;
@@ -6358,12 +6385,29 @@ function MainApp() {
             setState(p);
           }
         })
-        .catch((e) => showNotice(String(e)));
+        .catch((e) => {
+          showNotice(String(e));
+          // A refused L+R edit wasn't written: show what plays.
+          if (w.mirror) void refresh();
+        });
     const stopTimer = () => {
       if (pushTimer.current != null) window.clearTimeout(pushTimer.current);
       pushTimer.current = null;
     };
     const mine: Push = { filters, ear: earRef.current, preset: presetsRef.current.active };
+    if (linkOn()) {
+      const r = rawRef.current!;
+      const mb = mirrorBase.current;
+      if (!mb || mb.preset !== mine.preset || mb.ear !== mine.ear) {
+        mirrorBase.current = {
+          preset: mine.preset,
+          ear: mine.ear,
+          base: earSnap(r, mine.ear),
+          other: earSnap(r, otherEar(mine.ear)),
+        };
+      }
+      mine.mirror = { base: mirrorBase.current!.base, other: mirrorBase.current!.other };
+    }
     // A pending edit for another preset or ear is an edit of its own: send it
     // now rather than let this one replace it.
     const pending = pendingPush.current;
@@ -6431,6 +6475,9 @@ function MainApp() {
 
   /** A gesture finished: record the resulting state as a new node. */
   const commitGesture = (label: string) => {
+    const wasLinked = mirrorBase.current != null;
+    mirrorBase.current = null;
+    if (wasLinked) label = `${label} · L+R`;
     const h = hist.current;
     if (!h) return;
     const snap = ownSnap();
@@ -6534,6 +6581,7 @@ function MainApp() {
         ? node.snap.map((f, k) => ({ ...f, enabled: live[k].enabled }))
         : node.snap;
     applySnap(snap);
+    mirrorBase.current = null;
     setHistVersion((v) => v + 1);
   };
 
@@ -6941,6 +6989,7 @@ function MainApp() {
   /** Make `e` the ear the EQ page edits: its filters, curve and history. */
   const switchEar = (e: Ear) => {
     if (e === earRef.current) return;
+    mirrorBase.current = null;
     void flushHistory();
     earRef.current = e;
     setEarState(e);
@@ -7733,6 +7782,12 @@ function MainApp() {
   const [listenPrefs, setListenPrefs] = useState<ListenPrefs>(loadListen);
   const listenRef = useRef(listenPrefs);
   listenRef.current = listenPrefs;
+  // L+R's strip tags: the other ear's chain, and the partner rule (the same
+  // type, frequency and Q as fletcher_core::mirror uses).
+  const linkedOther =
+    earLink && raw?.split && (earView === "both" || splitView) ? earSnap(raw, otherEar(ear)) : null;
+  const partnerOf = (o: { kind: string; fcHz: number; q: number }, f: { kind: string; fcHz: number; q: number }) =>
+    o.kind === f.kind && Math.abs(o.fcHz - f.fcHz) <= 1e-6 * Math.max(o.fcHz, f.fcHz, 1) && Math.abs(o.q - f.q) < 1e-6;
   // ---- the EQ view panel (eqview.tsx): popover and window share it ----
   const evState: EqViewState = {
     ordering,
@@ -11320,15 +11375,27 @@ function MainApp() {
             {splitView && ear === "right" && idleEarGraph("left")}
             <div className={splitView ? `graph-half active ear-${ear}` : "graph-solo"}>
             {splitOn &&
-              (earView === "both" && !splitView ? (
+              (earView === "both" || splitView ? (
                 <select
-                  className="ear-pick"
-                  value={ear}
-                  title="Which ear the filter strip edits"
-                  onChange={(e) => switchEar(e.target.value as Ear)}
+                  className={`ear-pick ${earLink ? "linked" : ""}`}
+                  value={earLink ? "lr" : ear}
+                  title={
+                    earLink
+                      ? `L+R: you edit the ${ear} ear, and the ${otherEar(ear)} ear's response moves the same way`
+                      : "Which ear the filter strip edits; L+R edits both"
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "lr") setEarLink(true);
+                    else {
+                      setEarLink(false);
+                      switchEar(v as Ear);
+                    }
+                  }}
                 >
                   <option value="left">LEFT</option>
                   <option value="right">RIGHT</option>
+                  <option value="lr">L+R</option>
                 </select>
               ) : (
                 <span className={`ear-tag ear-${ear}`}>{EAR_NAME[ear]}</span>
@@ -11425,6 +11492,7 @@ function MainApp() {
             </div>
             {ordered.map(({ f, i }) => {
               const isSel = multiSel.has(i);
+              const oneSided = linkedOther != null && f.sourceFile === OWN_FILE && !linkedOther.some((o) => partnerOf(o, f));
               const boost = f.gainDb >= 0;
               const editable = f.sourceFile === OWN_FILE;
               return (
@@ -11512,6 +11580,14 @@ function MainApp() {
                       window.setTimeout(() => commitGesture("Q typed"), 0);
                     }}
                   />
+                  {oneSided && (
+                    <span
+                      className="cell-side mono"
+                      title={`Only the ${ear} ear has this filter. In L+R, changing it gives the other ear the new filter plus the old one's inverse, so both ears move the same way.`}
+                    >
+                      {ear === "left" ? "L only" : "R only"}
+                    </span>
+                  )}
                   {isSel && editable && (
                     <span
                       className="cell-delete"
