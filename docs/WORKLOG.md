@@ -8,7 +8,7 @@ Append-only session journal. Newest entry first.
 - **Learned:** a scratch worktree built into the main `target/` leaves test binaries with the worktree's `CARGO_MANIFEST_DIR` baked in: once the worktree is gone, fixture tests fail with "path not found" until `cargo clean -p`. Give a worktree its own target dir.
 - **Then issue #22, L+R editing (ADR-0026):** settled with the owner over several rounds (link by position, a shared layer, a twin rule, all dropped) on "the other ear's response moves by exactly the same amount": `fletcher_core::mirror` (partners = same type, frequency, Q; a partner at another gain = shared filter + correction, the correction stays on a move; no partner = new filter + the old one's inverse; uninvertible one-sided filters refused), `set_fletcher_chain`'s `mirror_from`, and the ear picker's L+R wired through `pushChain`, so every edit path mirrors.
 - **Learned:** "same delta" is only the same response change when the partners share a Q (different Q: the skirts move 16–66% differently; measured), and moving a partner at another gain would drag its correction along; both settled by reading a partner as shared filter + correction. A same-length shortcut in the change detector misread a delete plus an add as a change; an alignment that pairs only in-place replacements fixes it.
-- **Next:** the owner tries L+R in the dev app (TB-72); then 0.8.4 with the AutoEQ fix.
+- **Shipped:** the owner tried L+R in the dev app (all good; the refusal notice beat the alternative they had in mind); 0.8.4 with the AutoEQ fix, closing #22.
 
 ## 2026-12-18 — Hear a frequency on the EQ page (ADR-0025, issue #16)
 
