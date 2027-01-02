@@ -12,6 +12,7 @@ pub mod dsp;
 pub mod fit;
 pub mod fsx;
 pub mod iso226;
+pub mod mirror;
 pub mod pathcheck;
 pub mod peace;
 pub mod playback;

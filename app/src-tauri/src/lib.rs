@@ -488,12 +488,18 @@ fn refuse_mid_trial() -> Result<(), String> {
 /// Without `ear`, `filters` is the whole chain (`right`, if given, is the
 /// right ear's). A split preset is never joined by a caller that just left
 /// `right` and `ear` out: joining is `chains_split`.
+///
+/// L+R (ADR-0026): with `mirror_from` (where the edited ear and the other ear
+/// stood when the gesture started), the other ear gets the same change
+/// (`fletcher_core::mirror`), recomputed from that start on every step, and
+/// both ears are written together.
 #[tauri::command]
 fn set_fletcher_chain(
     filters: Vec<FilterIn>,
     right: Option<Vec<FilterIn>>,
     preset: Option<String>,
     ear: Option<String>,
+    mirror_from: Option<MirrorFrom>,
 ) -> Result<EqState, String> {
     refuse_mid_trial()?;
     if preset.is_some() && preset != active_preset() {
@@ -503,13 +509,22 @@ fn set_fletcher_chain(
     let chain = match ear.as_deref() {
         Some(e) if saved.is_split() => {
             let mine = chain_of(&filters)?;
+            let other = match &mirror_from {
+                Some(m) => Some(mirrored(
+                    e,
+                    &chain_of(&m.base)?,
+                    &mine,
+                    &chain_of(&m.other)?,
+                )?),
+                None => None,
+            };
             match e {
                 "left" => Chains {
                     left: mine,
-                    right: saved.right,
+                    right: other.or(saved.right),
                 },
                 "right" => Chains {
-                    left: saved.left,
+                    left: other.unwrap_or(saved.left),
                     right: Some(mine),
                 },
                 other => return Err(format!("unknown ear {other}")),
@@ -536,6 +551,39 @@ fn set_fletcher_chain(
     set_ab_side("a");
 
     eq_state()
+}
+
+/// Where an L+R gesture started (ADR-0026): the edited ear's chain and the
+/// other ear's.
+#[derive(Deserialize)]
+struct MirrorFrom {
+    base: Vec<FilterIn>,
+    other: Vec<FilterIn>,
+}
+
+/// The other ear after an L+R edit of `ear`, or why it can't follow.
+fn mirrored(
+    ear: &str,
+    base: &[ChainFilter],
+    now: &[ChainFilter],
+    other: &[ChainFilter],
+) -> Result<Vec<ChainFilter>, String> {
+    fletcher_core::mirror::mirror(base, now, other).map_err(|e| match e {
+        fletcher_core::mirror::MirrorError::NoInverse(kind) => {
+            let name = match kind {
+                FilterKind::HighPass | FilterKind::HighPassQ => "high-pass",
+                FilterKind::LowPass | FilterKind::LowPassQ => "low-pass",
+                FilterKind::BandPass => "band-pass",
+                FilterKind::Notch => "notch",
+                FilterKind::AllPass => "all-pass",
+                _ => "filter",
+            };
+            format!(
+                "L+R can't change this {name}: only the {ear} ear has it, and no filter undoes a {name} on the other. Edit it with {} selected.",
+                if ear == "left" { "Left" } else { "Right" }
+            )
+        }
+    })
 }
 
 /// Rewrite fletcher.txt from a chain (with fresh auto-preamp). Also feeds a
